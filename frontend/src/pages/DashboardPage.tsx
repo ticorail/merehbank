@@ -34,7 +34,7 @@ export default function DashboardPage() {
   const primaryCurrency = mainAccount?.currency ?? null
 
   const loadAccounts = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -54,7 +54,7 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
-    if (!window.localStorage.getItem('merehbank_access_token')) {
+    if (!window.localStorage.getItem('piastrepay_access_token')) {
       window.location.replace('/login')
       return
     }
@@ -83,7 +83,7 @@ export default function DashboardPage() {
   }, [])
 
   const handleOpenSecondaryAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return
@@ -114,7 +114,7 @@ export default function DashboardPage() {
     window.location.assign(`/dashboard/receive?account=${encodeURIComponent(accountNumber)}`)
   }
 
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return null
   }
 

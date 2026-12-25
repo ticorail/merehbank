@@ -8,6 +8,7 @@ from .views import (
     MoneyRequestAcceptView,
     MoneyRequestRejectView,
     AccountTransactionsView,
+    MonthlyStatementView,
     NotificationView,
         HistoryView,
     RefreshView,
@@ -36,4 +37,5 @@ urlpatterns = [
         path('history', HistoryView.as_view(), name='history'),
     path('transactions', TransactionListView.as_view(), name='transactions'),
     path('accounts/<str:account_number>/transactions', AccountTransactionsView.as_view(), name='account-transactions'),
+    path('accounts/<str:account_number>/statements/monthly', MonthlyStatementView.as_view(), name='monthly-statement'),
 ]

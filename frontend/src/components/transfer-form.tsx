@@ -229,7 +229,7 @@ export function TransferForm({
 
   const loadCompletedRequestIds = () => {
     try {
-      const raw = window.localStorage.getItem('merehbank_money_request_completed_ids')
+      const raw = window.localStorage.getItem('piastrepay_money_request_completed_ids')
       const parsed = raw ? JSON.parse(raw) : []
       return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'number') : []
     } catch {
@@ -239,11 +239,11 @@ export function TransferForm({
 
   const saveCompletedRequestId = (requestId: number) => {
     const nextIds = Array.from(new Set([...loadCompletedRequestIds(), requestId]))
-    window.localStorage.setItem('merehbank_money_request_completed_ids', JSON.stringify(nextIds))
+    window.localStorage.setItem('piastrepay_money_request_completed_ids', JSON.stringify(nextIds))
   }
 
   const executeTransfer = async () => {
-    const accessToken = window.localStorage.getItem("merehbank_access_token")
+    const accessToken = window.localStorage.getItem("piastrepay_access_token")
     if (!accessToken) {
       window.location.replace("/login")
       return
@@ -300,7 +300,7 @@ export function TransferForm({
       setRecipientName("")
       setAmount("")
       if (moneyRequestPrefill) {
-        window.sessionStorage.removeItem('merehbank_money_request_prefill')
+        window.sessionStorage.removeItem('piastrepay_money_request_prefill')
         saveCompletedRequestId(moneyRequestPrefill.requestId)
         onMoneyRequestCompleted?.(moneyRequestPrefill.requestId)
       }

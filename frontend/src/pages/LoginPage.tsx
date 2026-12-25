@@ -63,7 +63,7 @@ export default function LoginPage() {
   const [registerSuccess, setRegisterSuccess] = useState('')
 
   useEffect(() => {
-    if (window.localStorage.getItem('merehbank_access_token')) {
+    if (window.localStorage.getItem('piastrepay_access_token')) {
       window.location.assign('/dashboard')
     }
   }, [])
@@ -335,9 +335,9 @@ export default function LoginPage() {
           {/* Logo */}
           <a href="/" className="flex items-center gap-3">
             <div className="w-12 h-12 bg-primary-foreground rounded-lg flex items-center justify-center">
-              <span className="text-primary font-serif font-bold text-2xl">M</span>
+              <span className="text-primary font-serif font-bold text-2xl">P</span>
             </div>
-            <span className="font-serif text-2xl font-semibold text-primary-foreground">Banque Mereh</span>
+            <span className="font-serif text-2xl font-semibold text-primary-foreground">PiastrePay</span>
           </a>
 
           {/* Message */}
@@ -367,9 +367,9 @@ export default function LoginPage() {
           <div className="lg:hidden mb-8">
             <a href="/" className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-primary-foreground font-serif font-bold text-xl">M</span>
+                <span className="text-primary-foreground font-serif font-bold text-xl">P</span>
               </div>
-              <span className="font-serif text-xl font-semibold text-foreground">Banque Mereh</span>
+              <span className="font-serif text-xl font-semibold text-foreground">PiastrePay</span>
             </a>
           </div>
 
@@ -416,7 +416,7 @@ export default function LoginPage() {
             <p className="text-muted-foreground">
               {activeTab === 'login'
                 ? 'Connectez-vous à votre espace client'
-                : 'Rejoignez Banque Mereh en quelques minutes'}
+                : 'Rejoignez PiastrePay en quelques minutes'}
             </p>
           </div>
 

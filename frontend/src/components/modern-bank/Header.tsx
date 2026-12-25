@@ -11,9 +11,9 @@ export default function Header() {
           {/* Logo */}
           <a href="/" className="flex items-center gap-3">
             <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
-              <span className="text-primary-foreground font-serif font-bold text-xl">M</span>
+              <span className="text-primary-foreground font-serif font-bold text-xl">P</span>
             </div>
-            <span className="font-serif text-xl font-semibold text-foreground">Banque Mereh</span>
+            <span className="font-serif text-xl font-semibold text-foreground">PiastrePay</span>
           </a>
 
           {/* Desktop Navigation */}

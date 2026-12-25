@@ -1,5 +1,7 @@
-from datetime import datetime, timezone as dt_timezone
 from calendar import monthrange
+from datetime import datetime, timezone as dt_timezone
+from decimal import Decimal
+from io import BytesIO
 from django.utils import timezone
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 
@@ -10,6 +12,7 @@ from django.db.utils import OperationalError, ProgrammingError
 from django.db.models import Q, F, Case, When, Value, CharField, Min
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.http import HttpResponse
 from rest_framework import permissions, status
 from rest_framework.generics import CreateAPIView
 from rest_framework.exceptions import ValidationError
@@ -19,6 +22,11 @@ from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework_simplejwt.views import TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken, TokenError
 from django.conf import settings
+from reportlab.lib import colors  # pyright: ignore[reportMissingImports]
+from reportlab.lib.pagesizes import A4, landscape  # pyright: ignore[reportMissingImports]
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet  # pyright: ignore[reportMissingImports]
+from reportlab.lib.units import mm  # pyright: ignore[reportMissingImports]
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle  # pyright: ignore[reportMissingImports]
 
 from .models import Account, MoneyRequest, Notification, RevokedAccessToken, Transaction
 from .serializers import (
@@ -32,6 +40,366 @@ from .serializers import (
     UserRegistrationSerializer,
     WithdrawSerializer,
 )
+
+
+FRENCH_MONTHS = {
+    1: 'janvier',
+    2: 'février',
+    3: 'mars',
+    4: 'avril',
+    5: 'mai',
+    6: 'juin',
+    7: 'juillet',
+    8: 'août',
+    9: 'septembre',
+    10: 'octobre',
+    11: 'novembre',
+    12: 'décembre',
+}
+
+BANK_NAME = 'PiastrePay'
+
+
+def _build_month_bounds(year_value, month_value):
+    try:
+        start_naive = datetime(year_value, month_value, 1)
+    except ValueError:
+        raise ValidationError({'month': 'Le mois/année fournis sont invalides.'})
+
+    tz = timezone.get_current_timezone()
+    start = timezone.make_aware(start_naive, tz)
+    if month_value == 12:
+        next_month_start_naive = datetime(year_value + 1, 1, 1)
+    else:
+        next_month_start_naive = datetime(year_value, month_value + 1, 1)
+    next_month_start = timezone.make_aware(next_month_start_naive, tz)
+    return start.astimezone(dt_timezone.utc), next_month_start.astimezone(dt_timezone.utc)
+
+
+def _statement_direction(transaction):
+    if transaction.transaction_type == Transaction.TYPE_WITHDRAWAL:
+        return 'debit'
+    if transaction.transaction_type == Transaction.TYPE_DEPOSIT:
+        return 'credit'
+    if transaction.account_id == transaction.source_account_id:
+        return 'debit'
+    return 'credit'
+
+
+def _transaction_effect(transaction):
+    return transaction.amount if _statement_direction(transaction) == 'credit' else -transaction.amount
+
+
+def _format_amount(amount):
+    return f'{amount:.2f}'
+
+
+def _format_datetime(value):
+    localized_value = timezone.localtime(value)
+    return localized_value.strftime('%d/%m/%Y %H:%M')
+
+
+def _chunked(values, size):
+    for index in range(0, len(values), size):
+        yield values[index:index + size]
+
+
+def _statement_is_closed(year_value, month_value):
+    today = timezone.localdate()
+    if year_value > today.year:
+        return False
+    if year_value < today.year:
+        return True
+    if month_value < today.month:
+        return True
+    if month_value > today.month:
+        return False
+    return today.day >= monthrange(year_value, month_value)[1]
+
+
+def _build_statement_payload(account, transactions, year_value, month_value, period_start, period_end):
+    all_user_transactions = Transaction.objects.filter(account=account).order_by('timestamp', 'id')
+    future_transactions = all_user_transactions.filter(timestamp__gte=period_end)
+
+    closing_balance = account.balance - sum((_transaction_effect(tx) for tx in future_transactions), Decimal('0.00'))
+    opening_balance = closing_balance - sum((_transaction_effect(tx) for tx in transactions), Decimal('0.00'))
+
+    statement_rows = []
+    total_debit = Decimal('0.00')
+    total_credit = Decimal('0.00')
+    transaction_count = 0
+    running_balance = opening_balance
+
+    for transaction in transactions:
+        transaction_count += 1
+        direction = _statement_direction(transaction)
+        amount = transaction.amount
+        if direction == 'debit':
+            running_balance -= amount
+        else:
+            running_balance += amount
+
+        if direction == 'debit':
+            total_debit += amount
+        else:
+            total_credit += amount
+
+        if transaction.transaction_type == Transaction.TYPE_TRANSFER:
+            if transaction.account_id == transaction.source_account_id:
+                counterpart = (
+                    transaction.destination_account.account_number
+                    if transaction.destination_account is not None
+                    else 'Compte destinataire'
+                )
+                label = 'Virement envoyé'
+            else:
+                counterpart = (
+                    transaction.source_account.account_number
+                    if transaction.source_account is not None
+                    else 'Compte émetteur'
+                )
+                label = 'Virement reçu'
+        elif transaction.transaction_type == Transaction.TYPE_DEPOSIT:
+            counterpart = 'Dépôt'
+            label = 'Dépôt'
+        else:
+            counterpart = 'Retrait'
+            label = 'Retrait'
+
+        statement_rows.append(
+            {
+                'date': _format_datetime(transaction.timestamp),
+                'label': label,
+                'description': transaction.description or transaction.get_transaction_type_display(),
+                'direction': 'Débit' if direction == 'debit' else 'Crédit',
+                'counterpart': counterpart,
+                'amount': _format_amount(amount),
+                'balance_after': _format_amount(running_balance),
+            }
+        )
+
+    return {
+        'account': account,
+        'period_label': f"{FRENCH_MONTHS[month_value]} {year_value}",
+        'period_start': period_start,
+        'period_end': period_end,
+        'opening_balance': opening_balance,
+        'closing_balance': closing_balance,
+        'total_debit': total_debit,
+        'total_credit': total_credit,
+        'transaction_count': transaction_count,
+        'transactions': statement_rows,
+    }
+
+
+def _render_statement_pdf(payload):
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        leftMargin=14 * mm,
+        rightMargin=14 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        'StatementTitle',
+        parent=styles['Title'],
+        fontName='Helvetica-Bold',
+        fontSize=18,
+        leading=22,
+        textColor=colors.HexColor('#102a43'),
+        spaceAfter=8,
+    )
+    subtitle_style = ParagraphStyle(
+        'StatementSubtitle',
+        parent=styles['Normal'],
+        fontName='Helvetica',
+        fontSize=10,
+        leading=13,
+        textColor=colors.HexColor('#486581'),
+    )
+    section_style = ParagraphStyle(
+        'SectionTitle',
+        parent=styles['Heading2'],
+        fontName='Helvetica-Bold',
+        fontSize=12,
+        leading=14,
+        textColor=colors.HexColor('#243b53'),
+        spaceAfter=6,
+    )
+    body_style = ParagraphStyle(
+        'BodyTextCompact',
+        parent=styles['BodyText'],
+        fontName='Helvetica',
+        fontSize=9,
+        leading=11,
+    )
+
+    small_style = ParagraphStyle(
+        'SmallTextCompact',
+        parent=styles['BodyText'],
+        fontName='Helvetica',
+        fontSize=8,
+        leading=10,
+    )
+
+    story = [
+        Paragraph(BANK_NAME, title_style),
+        Paragraph('Relevé mensuel de compte', subtitle_style),
+        Paragraph(f"Période: {payload['period_label']}", subtitle_style),
+        Paragraph(
+            f"Compte {payload['account'].account_number} - {payload['account'].currency}",
+            subtitle_style,
+        ),
+        Spacer(1, 8),
+        Paragraph('Informations du compte', section_style),
+    ]
+
+    account_info = [
+        ['Titulaire', payload['account'].owner.get_full_name().strip() or payload['account'].owner.username],
+        ['Numéro de compte', payload['account'].account_number],
+        ['Type de compte', payload['account'].get_account_type_display()],
+        ['Devise', payload['account'].currency],
+        ['Solde courant', _format_amount(payload['account'].balance)],
+        ['Découvert autorisé', _format_amount(payload['account'].overdraft_limit)],
+        ['Solde disponible', _format_amount(payload['account'].available_balance)],
+        ['Compte principal', 'Oui' if payload['account'].is_main else 'Non'],
+        ['Ouvert le', _format_datetime(payload['account'].created_at)],
+        ['Solde ouverture période', _format_amount(payload['opening_balance'])],
+        ['Solde clôture période', _format_amount(payload['closing_balance'])],
+    ]
+
+    account_table = Table(account_info, colWidths=[52 * mm, 122 * mm])
+    account_table.setStyle(
+        TableStyle(
+            [
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f0f4f8')),
+                ('TEXTCOLOR', (0, 0), (-1, -1), colors.HexColor('#102a43')),
+                ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+                ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+                ('FONTSIZE', (0, 0), (-1, -1), 9),
+                ('LEADING', (0, 0), (-1, -1), 11),
+                ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#bcccdc')),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 6),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+                ('TOPPADDING', (0, 0), (-1, -1), 5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+
+    story.append(account_table)
+    story.append(Spacer(1, 10))
+    story.append(Paragraph('Historique des transactions effectuées pendant le mois', section_style))
+    story.append(Paragraph(f"Nombre de transactions: {payload['transaction_count']}", body_style))
+
+    transaction_rows = payload['transactions']
+    if not transaction_rows:
+        transaction_rows = []
+
+    transaction_chunks = list(_chunked(transaction_rows, 14)) or [[]]
+
+    for index, chunk in enumerate(transaction_chunks):
+        if index > 0:
+            story.append(PageBreak())
+            story.append(Paragraph(BANK_NAME, title_style))
+            story.append(Paragraph('Historique des transactions - suite', subtitle_style))
+            story.append(Paragraph(f"Période: {payload['period_label']}", subtitle_style))
+            story.append(Spacer(1, 8))
+
+        transaction_data = [[
+            'Date',
+            'Type',
+            'Sens',
+            'Contrepartie',
+            'Montant',
+            'Solde après opération',
+        ]]
+
+        if chunk:
+            for row in chunk:
+                transaction_data.append(
+                    [
+                        Paragraph(row['date'], small_style),
+                        Paragraph(row['label'], small_style),
+                        Paragraph(row['direction'], small_style),
+                        Paragraph(row['counterpart'], small_style),
+                        Paragraph(row['amount'], small_style),
+                        Paragraph(row['balance_after'], small_style),
+                    ]
+                )
+        else:
+            transaction_data.append([
+                Paragraph('Aucune transaction sur cette période.', small_style),
+                '',
+                '',
+                '',
+                '',
+                '',
+            ])
+
+        transaction_table = Table(
+            transaction_data,
+            colWidths=[31 * mm, 27 * mm, 18 * mm, 58 * mm, 24 * mm, 34 * mm],
+            repeatRows=1,
+        )
+        transaction_table.setStyle(
+            TableStyle(
+                [
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#102a43')),
+                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                    ('FONTSIZE', (0, 0), (-1, 0), 9),
+                    ('LEADING', (0, 0), (-1, -1), 10),
+                    ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#bcccdc')),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('LEFTPADDING', (0, 0), (-1, -1), 5),
+                    ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+                    ('TOPPADDING', (0, 0), (-1, -1), 5),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.whitesmoke, colors.HexColor('#f8fafc')]),
+                ]
+            )
+        )
+
+        story.append(transaction_table)
+
+    totals_table = Table(
+        [[
+            'Total débit',
+            _format_amount(payload['total_debit']),
+            'Total crédit',
+            _format_amount(payload['total_credit']),
+        ]],
+        colWidths=[40 * mm, 35 * mm, 40 * mm, 35 * mm],
+    )
+    totals_table.setStyle(
+        TableStyle(
+            [
+                ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f0f4f8')),
+                ('FONTNAME', (0, 0), (-1, -1), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 10),
+                ('TEXTCOLOR', (0, 0), (-1, -1), colors.HexColor('#102a43')),
+                ('GRID', (0, 0), (-1, -1), 0.35, colors.HexColor('#bcccdc')),
+                ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+                ('ALIGN', (3, 0), (3, 0), 'RIGHT'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 6),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+                ('TOPPADDING', (0, 0), (-1, -1), 6),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+
+    story.extend([Spacer(1, 10), totals_table])
+    document.build(story)
+    pdf_bytes = buffer.getvalue()
+    buffer.close()
+    return pdf_bytes
 
 
 class RegisterView(CreateAPIView):
@@ -58,7 +426,7 @@ class RegisterView(CreateAPIView):
 
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
-    refresh_cookie_name = 'merehbank_refresh_token'
+    refresh_cookie_name = 'piastrepay_refresh_token'
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={'request': request})
@@ -84,7 +452,7 @@ class LoginView(APIView):
 
 class RefreshView(TokenRefreshView):
     permission_classes = [permissions.AllowAny]
-    refresh_cookie_name = 'merehbank_refresh_token'
+    refresh_cookie_name = 'piastrepay_refresh_token'
 
     def post(self, request, *args, **kwargs):
         refresh_token = request.data.get('refresh') or request.COOKIES.get(self.refresh_cookie_name)
@@ -118,7 +486,7 @@ class LogoutView(APIView):
     If blacklist support isn't enabled, behaviour is best-effort and returns success.
     """
     permission_classes = [permissions.AllowAny]
-    refresh_cookie_name = 'merehbank_refresh_token'
+    refresh_cookie_name = 'piastrepay_refresh_token'
 
     def post(self, request):
         refresh_token = request.data.get('refresh') or request.COOKIES.get(self.refresh_cookie_name)
@@ -903,6 +1271,49 @@ class AccountTransactionsView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class MonthlyStatementView(APIView):
+    def get(self, request, account_number):
+        account = get_object_or_404(
+            Account,
+            owner=request.user,
+            account_number=account_number,
+        )
+
+        month = request.query_params.get('month', '').strip()
+        year = request.query_params.get('year', '').strip()
+
+        try:
+            month_value = int(month)
+        except ValueError:
+            raise ValidationError({'month': 'Le mois doit être un nombre compris entre 1 et 12.'})
+
+        if not 1 <= month_value <= 12:
+            raise ValidationError({'month': 'Le mois doit être compris entre 1 et 12.'})
+
+        try:
+            year_value = int(year)
+        except ValueError:
+            raise ValidationError({'year': 'L’année doit être un nombre valide.'})
+
+        if not _statement_is_closed(year_value, month_value):
+            raise ValidationError({'detail': 'Le relevé du mois demandé n’est pas encore disponible.'})
+
+        period_start, period_end = _build_month_bounds(year_value, month_value)
+        transactions = (
+            Transaction.objects.filter(account=account, timestamp__gte=period_start, timestamp__lt=period_end)
+            .select_related('account', 'source_account', 'destination_account')
+            .order_by('timestamp', 'id')
+        )
+
+        payload = _build_statement_payload(account, transactions, year_value, month_value, period_start, period_end)
+        pdf_bytes = _render_statement_pdf(payload)
+
+        filename = f'releve-{account.account_number}-{year_value}-{month_value:02d}.pdf'
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
 
 
 class NotificationView(APIView):

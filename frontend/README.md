@@ -70,4 +70,12 @@ export default defineConfig([
     },
   },
 ])
+## Environment
+
+The frontend picks the API base URL from Vite environment files.
+
+- Development uses [frontend/.env.development](/home/davidson/merehbank/frontend/.env.development)
+- Production uses [frontend/.env.production](/home/davidson/merehbank/frontend/.env.production)
+
+To switch backend targets, edit the matching file and restart Vite. Do not keep a conflicting `VITE_API_URL` in `.env.local`, because Vite gives that file the highest priority.
 ```

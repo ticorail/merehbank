@@ -13,12 +13,12 @@ type AdminRouteProps = {
 }
 
 function hasAdminAccess() {
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return false
   }
 
   try {
-    const raw = window.localStorage.getItem('merehbank_user')
+    const raw = window.localStorage.getItem('piastrepay_user')
     if (!raw) {
       return false
     }

@@ -157,7 +157,7 @@ export default function AccountDetailsPage({ accountNumber }: AccountDetailsPage
   const [transactionsLoading, setTransactionsLoading] = useState(false)
 
   const loadAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return
@@ -203,7 +203,7 @@ export default function AccountDetailsPage({ accountNumber }: AccountDetailsPage
     }
 
     const loadTransactions = async () => {
-      const accessToken = window.localStorage.getItem('merehbank_access_token')
+      const accessToken = window.localStorage.getItem('piastrepay_access_token')
       if (!accessToken) {
         return
       }
@@ -234,7 +234,7 @@ export default function AccountDetailsPage({ accountNumber }: AccountDetailsPage
     void loadTransactions()
   }, [account, selectedMonth, selectedYear, currentPage])
 
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return null
   }
 
@@ -251,7 +251,7 @@ export default function AccountDetailsPage({ accountNumber }: AccountDetailsPage
   const pagination = transactionsPage?.pagination ?? null
 
   const handleOpenSecondaryAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return

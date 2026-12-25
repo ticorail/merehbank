@@ -173,7 +173,7 @@ export function InternalTransferForm({ accounts, onTransferSuccess }: InternalTr
   }, [amount, destinationAccount, sourceAccount])
 
   const handleSubmit = async () => {
-    const accessToken = window.localStorage.getItem("merehbank_access_token")
+    const accessToken = window.localStorage.getItem("piastrepay_access_token")
     if (!accessToken) {
       window.location.replace("/login")
       return

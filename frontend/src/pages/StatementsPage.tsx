@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, Calendar, ChevronDown, Download, Filter as FilterIcon, RotateCcw, FileText } from 'lucide-react'
+import { apiClient } from '@/api/axios'
 import { Header } from '@/components/navigation'
 import { getAccounts, openAccount } from '@/api/accountApi'
 
@@ -62,6 +63,17 @@ function buildAvailableYears(createdAt: string) {
   const openingYear = new Date(createdAt).getFullYear()
   const currentYear = new Date().getFullYear()
   return Array.from({ length: currentYear - openingYear + 1 }, (_, index) => openingYear + index)
+}
+
+function isStatementAvailable(month: number, year: number) {
+  const today = new Date()
+  const lastDayOfMonth = new Date(year, month + 1, 0)
+
+  return (
+    year < today.getFullYear() ||
+    (year === today.getFullYear() && month < today.getMonth()) ||
+    (year === today.getFullYear() && month === today.getMonth() && today.getDate() >= lastDayOfMonth.getDate())
+  )
 }
 
 function buildStatementDocuments(account: Account): StatementDocument[] {
@@ -142,11 +154,12 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [account, setAccount] = useState<Account | null>(null)
   const [accountError, setAccountError] = useState('')
+  const [statementError, setStatementError] = useState('')
   const [selectedMonth, setSelectedMonth] = useState<string>(() => readInitialFilter('month'))
   const [selectedYear, setSelectedYear] = useState<string>(() => readInitialFilter('year'))
 
   const loadAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return
@@ -193,7 +206,7 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
     window.history.replaceState({}, '', query ? `${window.location.pathname}?${query}` : window.location.pathname)
   }, [selectedMonth, selectedYear])
 
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return null
   }
 
@@ -205,7 +218,10 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
     [account]
   )
   const statementDocuments = useMemo(
-    () => (account ? buildStatementDocuments(account) : []),
+    () =>
+      account
+        ? buildStatementDocuments(account).filter((document) => isStatementAvailable(document.month, document.year))
+        : [],
     [account]
   )
   const filteredDocuments = useMemo(
@@ -217,7 +233,6 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
       }),
     [statementDocuments, selectedMonth, selectedYear]
   )
-  const selectedDocument = filteredDocuments[0] ?? null
   const groupedDocuments = useMemo(() => {
     return filteredDocuments.reduce<Record<number, StatementDocument[]>>((groups, document) => {
       if (!groups[document.year]) {
@@ -232,8 +247,50 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
     .map(Number)
     .sort((left, right) => right - left)
 
+  const downloadStatement = async (document: StatementDocument, openInNewTab = false) => {
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
+    if (!accessToken) {
+      window.location.replace('/login')
+      return
+    }
+
+    setStatementError('')
+
+    try {
+      const response = await apiClient.get<Blob>(
+        `/accounts/${encodeURIComponent(accountNumber)}/statements/monthly`,
+        {
+          params: {
+            month: document.month + 1,
+            year: document.year,
+          },
+          responseType: 'blob',
+        }
+      )
+
+      const contentType = response.headers['content-type'] || 'application/pdf'
+      const pdfBlob = new Blob([response.data], { type: contentType })
+      const pdfUrl = window.URL.createObjectURL(pdfBlob)
+
+      if (openInNewTab) {
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer')
+      } else {
+        const link = window.document.createElement('a')
+        link.href = pdfUrl
+        link.download = document.fileName
+        window.document.body.appendChild(link)
+        link.click()
+        link.remove()
+      }
+
+      window.setTimeout(() => window.URL.revokeObjectURL(pdfUrl), 1000)
+    } catch {
+      setStatementError('Impossible de télécharger le relevé pour le moment.')
+    }
+  }
+
   const handleOpenSecondaryAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return
@@ -295,7 +352,7 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
                     onClick={() => {
                       setSelectedMonth('all')
                       setSelectedYear('all')
-                      setSelectedDocument(null)
+                      setStatementError('')
                     }}
                     className="inline-flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/40"
                   >
@@ -382,15 +439,17 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
                           </div>
 
                           <div className="flex flex-wrap gap-2 sm:justify-end">
-                            <a
-                              href={`${window.location.pathname}?month=${document.month}&year=${document.year}`}
+                            <button
+                              type="button"
+                              onClick={() => void downloadStatement(document, true)}
                               className="inline-flex items-center justify-center gap-2 rounded-xl border border-primary/20 bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/15"
                             >
                               <FileText className="h-3.5 w-3.5" />
                               Ouvrir
-                            </a>
+                            </button>
                             <button
                               type="button"
+                              onClick={() => void downloadStatement(document, false)}
                               className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary"
                             >
                               <Download className="h-3.5 w-3.5" />
@@ -407,6 +466,12 @@ export default function StatementsPage({ accountNumber }: StatementsPageProps) {
                   Aucun relevé bancaire ne correspond aux filtres sélectionnés.
                 </div>
               )}
+
+              {statementError ? (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {statementError}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
