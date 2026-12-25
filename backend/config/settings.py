@@ -1,8 +1,9 @@
-import os
+import sys
 from pathlib import Path
 
 import dj_database_url
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -83,21 +84,48 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 # -------------------
-# DATABASE (PRODUCTION READY)
+# DATABASE
 # -------------------
 
-DATABASES = {
-    'default': dj_database_url.config(
-        conn_max_age=600,
-        ssl_require=True
-    )
-}
+database_url = config('DATABASE_URL', default='').strip()
+
+if database_url:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            database_url,
+            conn_max_age=600,
+            ssl_require=not DEBUG,
+        )
+    }
+else:
+    db_name = config('DB_NAME', default='').strip()
+    db_user = config('DB_USER', default='').strip()
+    db_password = config('DB_PASSWORD', default='').strip()
+    db_host = config('DB_HOST', default='127.0.0.1').strip()
+    db_port = config('DB_PORT', default='5432').strip()
+
+    if db_name and db_user:
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.postgresql',
+                'NAME': db_name,
+                'USER': db_user,
+                'PASSWORD': db_password,
+                'HOST': db_host,
+                'PORT': db_port,
+                'CONN_MAX_AGE': 600,
+            }
+        }
+    else:
+        raise ImproperlyConfigured(
+            'Configure DATABASE_URL for the online backend, or DB_NAME/DB_USER/DB_PASSWORD/DB_HOST/DB_PORT for the local PostgreSQL backend.'
+        )
 
 # -------------------
 # TEST DATABASE
 # -------------------
 
-if 'test' in os.sys.argv:
+if 'test' in sys.argv:
     DATABASES['default'] = {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'test_db.sqlite3',

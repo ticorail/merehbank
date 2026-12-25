@@ -42,10 +42,10 @@ function maskAccountNumber(accountNumber: string) {
 export default function AccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [accountsError, setAccountsError] = useState('')
-  const hasAccessToken = Boolean(window.localStorage.getItem('merehbank_access_token'))
+  const hasAccessToken = Boolean(window.localStorage.getItem('piastrepay_access_token'))
 
   const loadAccounts = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -65,7 +65,7 @@ export default function AccountsPage() {
   }
 
   useEffect(() => {
-    if (!window.localStorage.getItem('merehbank_access_token')) {
+    if (!window.localStorage.getItem('piastrepay_access_token')) {
       window.location.replace('/login')
       return
     }
@@ -82,7 +82,7 @@ export default function AccountsPage() {
   const primaryCurrency = mainAccount?.currency ?? null
 
   const handleOpenSecondaryAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return

@@ -63,7 +63,7 @@ export function SessionTimeoutManager() {
   }
 
   const isProtectedSessionActive = () =>
-    Boolean(window.localStorage.getItem('merehbank_access_token')) &&
+    Boolean(window.localStorage.getItem('piastrepay_access_token')) &&
     window.location.pathname.startsWith('/dashboard')
 
   const handleAutomaticLogout = async () => {

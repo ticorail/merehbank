@@ -6,11 +6,13 @@ from django.contrib.auth.models import User
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from .models import Account, MoneyRequest, Notification, RevokedAccessToken, Transaction
+from .views import _build_statement_payload
 
 
 class AccountModelTests(TestCase):
@@ -150,7 +152,7 @@ class AccountModelTests(TestCase):
 
 
 class BankingApiTests(APITestCase):
-    refresh_cookie_name = 'merehbank_refresh_token'
+    refresh_cookie_name = 'piastrepay_refresh_token'
 
     def setUp(self):
         self.client = APIClient()
@@ -321,6 +323,93 @@ class BankingApiTests(APITestCase):
 
         revoked_response = self.client.get('/account')
         self.assertEqual(revoked_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_monthly_statement_downloads_pdf_and_computes_totals(self):
+        today = timezone.localdate()
+        if today.month == 1:
+            month = 12
+            year = today.year - 1
+        else:
+            month = today.month - 1
+            year = today.year
+
+        period_start = timezone.make_aware(datetime(year, month, 1))
+        if month == 12:
+            period_end = timezone.make_aware(datetime(year + 1, 1, 1))
+        else:
+            period_end = timezone.make_aware(datetime(year, month + 1, 1))
+
+        def set_transaction_timestamp(transaction, timestamp):
+            Transaction.objects.filter(pk=transaction.pk).update(timestamp=timestamp)
+            transaction.refresh_from_db()
+            return transaction
+
+        deposit_balance = self.htg_account.deposit(Decimal('100.00'))
+        deposit_transaction = Transaction.objects.filter(account=self.htg_account, transaction_type=Transaction.TYPE_DEPOSIT).order_by('-id').first()
+        set_transaction_timestamp(deposit_transaction, timezone.make_aware(datetime(year, month, 3, 10, 0, 0)))
+
+        withdrawal_balance = self.htg_account.withdraw(Decimal('30.00'))
+        withdrawal_transaction = Transaction.objects.filter(account=self.htg_account, transaction_type=Transaction.TYPE_WITHDRAWAL).order_by('-id').first()
+        set_transaction_timestamp(withdrawal_transaction, timezone.make_aware(datetime(year, month, 5, 12, 0, 0)))
+
+        transfer_out_balance = self.htg_account.transfer(self.other_account, Decimal('20.00'), 'Nom du beneficiaire')
+        transfer_out_transaction = (
+            Transaction.objects.filter(
+                account=self.htg_account,
+                transaction_type=Transaction.TYPE_TRANSFER,
+                source_account=self.htg_account,
+                destination_account=self.other_account,
+            )
+            .order_by('-id')
+            .first()
+        )
+        set_transaction_timestamp(transfer_out_transaction, timezone.make_aware(datetime(year, month, 7, 9, 0, 0)))
+
+        transfer_in_balance = self.other_account.transfer(self.htg_account, Decimal('15.00'), 'Nom du beneficiaire')
+        transfer_in_transaction = (
+            Transaction.objects.filter(
+                account=self.htg_account,
+                transaction_type=Transaction.TYPE_TRANSFER,
+                source_account=self.other_account,
+                destination_account=self.htg_account,
+            )
+            .order_by('-id')
+            .first()
+        )
+        set_transaction_timestamp(transfer_in_transaction, timezone.make_aware(datetime(year, month, 8, 14, 0, 0)))
+
+        self.assertEqual(deposit_balance, Decimal('600.00'))
+        self.assertEqual(withdrawal_balance, Decimal('570.00'))
+        self.assertEqual(transfer_out_balance, Decimal('550.00'))
+        self.assertEqual(transfer_in_balance, Decimal('80.00'))
+
+        payload = _build_statement_payload(
+            self.htg_account,
+            Transaction.objects.filter(account=self.htg_account, timestamp__gte=period_start, timestamp__lt=period_end).order_by('timestamp', 'id'),
+            year,
+            month,
+            period_start,
+            period_end,
+        )
+
+        self.assertEqual(payload['transaction_count'], 4)
+        self.assertEqual(len(payload['transactions']), 4)
+        self.assertEqual(payload['transactions'][0]['label'], 'Dépôt')
+        self.assertEqual(payload['transactions'][1]['label'], 'Retrait')
+        self.assertEqual(payload['transactions'][2]['label'], 'Virement envoyé')
+        self.assertEqual(payload['transactions'][3]['label'], 'Virement reçu')
+        self.assertTrue(all('balance_after' in row for row in payload['transactions']))
+
+        self.authenticate()
+        response = self.client.get(
+            f'/accounts/{self.htg_account.account_number}/statements/monthly',
+            {'month': str(month), 'year': str(year)},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertIn('attachment; filename="releve-HTG100', response['Content-Disposition'])
+        self.assertGreater(len(response.content), 0)
 
     def test_account_endpoint_returns_user_accounts(self):
         self.authenticate()

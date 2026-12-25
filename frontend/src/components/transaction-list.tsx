@@ -85,7 +85,7 @@ export function TransactionList({
   const [transactionsError, setTransactionsError] = useState("")
 
   useEffect(() => {
-    const accessToken = window.localStorage.getItem("merehbank_access_token")
+    const accessToken = window.localStorage.getItem("piastrepay_access_token")
     if (!accessToken) {
       return
     }

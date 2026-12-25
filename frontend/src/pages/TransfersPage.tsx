@@ -33,7 +33,7 @@ export default function TransfersPage() {
 
   const loadCompletedRequestIds = () => {
     try {
-      const raw = window.localStorage.getItem('merehbank_money_request_completed_ids')
+      const raw = window.localStorage.getItem('piastrepay_money_request_completed_ids')
       const parsed = raw ? JSON.parse(raw) : []
       return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'number') : []
     } catch {
@@ -42,7 +42,7 @@ export default function TransfersPage() {
   }
 
   const loadAccounts = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -62,7 +62,7 @@ export default function TransfersPage() {
   }
 
   useEffect(() => {
-    if (!window.localStorage.getItem('merehbank_access_token')) {
+    if (!window.localStorage.getItem('piastrepay_access_token')) {
       window.location.replace('/login')
       return
     }
@@ -70,7 +70,7 @@ export default function TransfersPage() {
     void loadAccounts()
 
     try {
-      const raw = window.sessionStorage.getItem('merehbank_money_request_prefill')
+      const raw = window.sessionStorage.getItem('piastrepay_money_request_prefill')
       if (!raw) {
         return
       }
@@ -86,18 +86,18 @@ export default function TransfersPage() {
         typeof parsed?.message === 'string'
       ) {
         if (loadCompletedRequestIds().includes(parsed.requestId)) {
-          window.sessionStorage.removeItem('merehbank_money_request_prefill')
+          window.sessionStorage.removeItem('piastrepay_money_request_prefill')
           return
         }
 
         setMoneyRequestPrefill(parsed as MoneyRequestPrefill)
       }
     } catch {
-      window.sessionStorage.removeItem('merehbank_money_request_prefill')
+      window.sessionStorage.removeItem('piastrepay_money_request_prefill')
     }
   }, [])
 
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return null
   }
 
@@ -111,7 +111,7 @@ export default function TransfersPage() {
     : undefined
 
   const handleOpenSecondaryAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return

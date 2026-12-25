@@ -1,8 +1,8 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { API_BASE_URL } from '@/services/config'
 
-export const ACCESS_TOKEN_KEY = 'merehbank_access_token'
-export const USER_KEY = 'merehbank_user'
+export const ACCESS_TOKEN_KEY = 'piastrepay_access_token'
+export const USER_KEY = 'piastrepay_user'
 
 type RetriableRequestConfig = InternalAxiosRequestConfig & {
   _retry?: boolean

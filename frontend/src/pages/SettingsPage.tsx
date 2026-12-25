@@ -70,7 +70,7 @@ function loadProfile(): UserProfile {
   }
 
   try {
-    const raw = window.localStorage.getItem('merehbank_user')
+    const raw = window.localStorage.getItem('piastrepay_user')
     return raw ? (JSON.parse(raw) as UserProfile) : {}
   } catch {
     return {}

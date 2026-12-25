@@ -7,7 +7,7 @@ type PrivateRouteProps = {
 
 export default function PrivateRoute({ children }: PrivateRouteProps) {
   const location = useLocation()
-  const hasAccessToken = Boolean(window.localStorage.getItem('merehbank_access_token'))
+  const hasAccessToken = Boolean(window.localStorage.getItem('piastrepay_access_token'))
 
   if (!hasAccessToken) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />

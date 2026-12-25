@@ -96,7 +96,7 @@ export function Sidebar({
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem('merehbank_user')
+      const raw = window.localStorage.getItem('piastrepay_user')
       if (!raw) return
       const u = JSON.parse(raw)
       const first = (u.first_name || u.firstName || '').toString().trim()
@@ -162,9 +162,9 @@ export function Sidebar({
           <div className="flex items-center justify-between p-6">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sidebar-primary">
-                <span className="text-lg font-bold text-sidebar-primary-foreground">M</span>
+                <span className="text-lg font-bold text-sidebar-primary-foreground">P</span>
               </div>
-              <span className="text-xl font-bold">Mereh</span>
+              <span className="text-xl font-bold">PiastrePay</span>
             </div>
             <button
               onClick={onClose}
@@ -259,11 +259,11 @@ export function Header({
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [notificationsError, setNotificationsError] = useState('')
   const notificationsPanelRef = useRef<HTMLDivElement | null>(null)
-  const readIdsStorageKey = 'merehbank_notification_read_ids'
-  const deletedIdsStorageKey = 'merehbank_notification_deleted_ids'
+  const readIdsStorageKey = 'piastrepay_notification_read_ids'
+  const deletedIdsStorageKey = 'piastrepay_notification_deleted_ids'
 
   const loadNotifications = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -306,7 +306,7 @@ export function Header({
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem('merehbank_user')
+      const raw = window.localStorage.getItem('piastrepay_user')
       if (!raw) return
       const u = JSON.parse(raw)
       const first = (u.first_name || u.firstName || '').toString().trim()
@@ -370,7 +370,7 @@ export function Header({
       }
 
       window.sessionStorage.setItem(
-        'merehbank_money_request_prefill',
+        'piastrepay_money_request_prefill',
         JSON.stringify({
           requestId: notification.request_id,
           requesterName: notification.requester_name ?? '',

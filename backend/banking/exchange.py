@@ -31,7 +31,7 @@ def get_rate(base: str, target: str) -> Decimal:
         request = urllib.request.Request(
             url,
             headers={
-                'User-Agent': 'Mozilla/5.0 (compatible; MerehBank/1.0)',
+                'User-Agent': 'Mozilla/5.0 (compatible; PiastrePay/1.0)',
                 'Accept': 'application/json',
             },
         )

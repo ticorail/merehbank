@@ -151,7 +151,7 @@ export default function HistoryPage() {
   const [currentPage, setCurrentPage] = useState(1)
 
   const loadAccounts = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -171,7 +171,7 @@ export default function HistoryPage() {
   }
 
   const loadHistory = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -204,7 +204,7 @@ export default function HistoryPage() {
   }
 
   useEffect(() => {
-    if (!window.localStorage.getItem('merehbank_access_token')) {
+    if (!window.localStorage.getItem('piastrepay_access_token')) {
       window.location.replace('/login')
       return
     }
@@ -220,7 +220,7 @@ export default function HistoryPage() {
     void loadHistory()
   }, [currentPage, selectedMonth, selectedYear, selectedKind, selectedCurrency])
 
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return null
   }
 
@@ -231,7 +231,7 @@ export default function HistoryPage() {
   const items = history?.results ?? []
 
   const handleOpenSecondaryAccount = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return

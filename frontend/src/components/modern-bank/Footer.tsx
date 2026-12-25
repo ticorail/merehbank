@@ -7,9 +7,9 @@ export default function Footer() {
           <div className="md:col-span-1">
             <a href="/" className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-background rounded-lg flex items-center justify-center">
-                <span className="text-foreground font-serif font-bold text-xl">M</span>
+                <span className="text-foreground font-serif font-bold text-xl">P</span>
               </div>
-              <span className="font-serif text-xl font-semibold">Banque Mereh</span>
+              <span className="font-serif text-xl font-semibold">PiastrePay</span>
             </a>
             <p className="text-background/70 text-sm leading-relaxed">
               Votre partenaire financier de confiance en Haïti.
@@ -40,7 +40,7 @@ export default function Footer() {
           <div>
             <h4 className="font-semibold mb-4">Contact</h4>
             <ul className="space-y-3 text-sm text-background/70">
-              <li>contact@banquemereh.ca</li>
+              <li>Projet personnel (portfolio)</li>
               <li>+509 43499854</li>
               <li>Port-au-Prince, Haiti </li>
             </ul>
@@ -50,7 +50,7 @@ export default function Footer() {
         {/* Bottom */}
         <div className="pt-8 border-t border-background/20 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-sm text-background/60">
-            © 2026 Banque Mereh. Tous droits réservés.
+            © 2026 PiastrePay. Tous droits réservés.
           </p>
           <div className="flex gap-6 text-sm text-background/60">
             <a href="#" className="hover:text-background transition-colors">Mentions légales</a>

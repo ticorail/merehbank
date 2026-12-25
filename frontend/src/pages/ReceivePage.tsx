@@ -30,7 +30,7 @@ export default function ReceivePage() {
   const queryAccountNumber = new URLSearchParams(window.location.search).get('account')?.trim() ?? ''
 
   const loadAccounts = async () => {
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       return
     }
@@ -50,7 +50,7 @@ export default function ReceivePage() {
   }
 
   useEffect(() => {
-    if (!window.localStorage.getItem('merehbank_access_token')) {
+    if (!window.localStorage.getItem('piastrepay_access_token')) {
       window.location.replace('/login')
       return
     }
@@ -75,7 +75,7 @@ export default function ReceivePage() {
     setSelectedAccountNumber(defaultAccountNumber)
   }, [accounts, queryAccountNumber, selectedAccountNumber])
 
-  if (!window.localStorage.getItem('merehbank_access_token')) {
+  if (!window.localStorage.getItem('piastrepay_access_token')) {
     return null
   }
 
@@ -88,7 +88,7 @@ export default function ReceivePage() {
   const handleMoneyRequest = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const accessToken = window.localStorage.getItem('merehbank_access_token')
+    const accessToken = window.localStorage.getItem('piastrepay_access_token')
     if (!accessToken) {
       window.location.replace('/login')
       return
